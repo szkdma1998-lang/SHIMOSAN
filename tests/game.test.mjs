@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {
   assertN, rowsFor, drawTarget, dropBall, reflect, landingDistribution,
   createRun, settleStage, scoreOf, successChance, stageMultiplier, formatMultiplier, formatChance,
-  scoreLog10, formatScore, formatScoreFull, toRecord, MAX_MISSES, MULTIPLIER_CAP,
+  scoreLog10, formatScore, formatScoreFull, toRecord, MAX_MISSES, MULTIPLIER_CAP, INITIAL_SCORE, scoreIfCleared,
   createSeededRng, createCryptoRng,
 } from '../src/game.js';
 
@@ -252,9 +252,10 @@ describe('F-02 分布が設計の確率表と一致する（design.md 4 章）',
 
 // =====================================================================
 describe('F-03 入る確率と倍率（2026-12-14 改定：成功で × 1/p、上限 ×1000）', () => {
-  test('定数：失敗は 3 回まで、倍率の上限は 1000', () => {
+  test('定数：失敗は 3 回まで、倍率の上限は 1000、初期得点は 100（2026-12-14 改定）', () => {
     assert.equal(MAX_MISSES, 3);
     assert.equal(MULTIPLIER_CAP, 1000n);
+    assert.equal(INITIAL_SCORE, 100n);
   });
   test('successChance：確率表の分子と分母 2^K', () => {
     assert.deepEqual(successChance(4, 0, 0), { count: 126n, total: 256n });
@@ -293,27 +294,27 @@ describe('F-03 入る確率と倍率（2026-12-14 改定：成功で × 1/p、�
 });
 
 describe('F-03 得点と失敗回数（US-06、US-07 改定：失敗 3 回で終了）', () => {
-  test('初期状態：ステージ 1、得点 1（分数 1/1）、履歴なし、失敗 0（Q-04）', () => {
-    assert.deepEqual(createRun(), { stage: 1, num: 1n, den: 1n, stages: [], misses: 0, finished: false });
-    assert.equal(scoreOf(createRun()), 1n);
+  test('初期状態：ステージ 1、得点 100（分数 100/1）、履歴なし、失敗 0（Q-04 改定）', () => {
+    assert.deepEqual(createRun(), { stage: 1, num: 100n, den: 1n, stages: [], misses: 0, finished: false });
+    assert.equal(scoreOf(createRun()), 100n);
   });
   test('成功：得点に 1/p を掛け、N を履歴に追加して次へ', () => {
     const r1 = settleStage(createRun(), { n: 4, dropPos: 0, target: 0, hole: 0 });
     assert.equal(r1.cleared, true);
     assert.deepEqual(r1.multiplier, { num: 128n, den: 63n, capped: false });
-    assert.deepEqual(r1.run, { stage: 2, num: 128n, den: 63n, stages: [4], misses: 0, finished: false });
-    assert.equal(scoreOf(r1.run), 2n); // 2.03… の小数点以下を切り捨て
+    assert.deepEqual(r1.run, { stage: 2, num: 12800n, den: 63n, stages: [4], misses: 0, finished: false });
+    assert.equal(scoreOf(r1.run), 203n); // 100 × 128/63 = 203.17… の小数点以下を切り捨て
     const r2 = settleStage(r1.run, { n: 5, dropPos: 2, target: 2, hole: 2 });
-    assert.equal(r2.run.num, 65536n); // 128/63 × 512/127 = 65536/8001
+    assert.equal(r2.run.num, 6553600n); // 12800/63 × 512/127 = 6553600/8001
     assert.equal(r2.run.den, 8001n);
-    assert.equal(scoreOf(r2.run), 8n);
+    assert.equal(scoreOf(r2.run), 819n);
     assert.deepEqual(r2.run.stages, [4, 5]);
   });
-  test('分数は約分して持つ：上限 ×1000 を 30 回 → ちょうど 10^90', () => {
+  test('分数は約分して持つ：上限 ×1000 を 30 回 → ちょうど 100 × 10^90', () => {
     let run = createRun();
     for (let i = 0; i < 30; i++) run = settleStage(run, { n: 30, dropPos: 0, target: 29, hole: 29 }).run;
     assert.equal(run.den, 1n);
-    assert.equal(scoreOf(run), 10n ** 90n);
+    assert.equal(scoreOf(run), 10n ** 92n);
     assert.equal(run.stages.length, 30);
   });
   test('失敗：得点は変えず、失敗回数を 1 増やして次のステージへ', () => {
@@ -321,7 +322,7 @@ describe('F-03 得点と失敗回数（US-06、US-07 改定：失敗 3 回で終
     const r = settleStage(won, { n: 5, dropPos: 2, target: 2, hole: 3 });
     assert.equal(r.cleared, false);
     assert.equal(r.multiplier, null);
-    assert.deepEqual(r.run, { stage: 3, num: 128n, den: 63n, stages: [4], misses: 1, finished: false });
+    assert.deepEqual(r.run, { stage: 3, num: 12800n, den: 63n, stages: [4], misses: 1, finished: false });
   });
   test('3 回目の失敗で確定する', () => {
     let run = createRun();
@@ -332,15 +333,26 @@ describe('F-03 得点と失敗回数（US-06、US-07 改定：失敗 3 回で終
     run = settleStage(run, miss).run;
     assert.equal(run.misses, 3);
     assert.equal(run.finished, true);
-    assert.equal(scoreOf(run), 2n);
+    assert.equal(scoreOf(run), 203n);
     assert.deepEqual(run.stages, [4]);
   });
-  test('1 つもクリアせずに 3 回失敗したら 得点 1・履歴なし（Q-04）', () => {
+  test('1 つもクリアせずに 3 回失敗したら 得点 100・履歴なし（Q-04 改定）', () => {
     let run = createRun();
     for (let i = 0; i < 3; i++) run = settleStage(run, { n: 30, dropPos: 0, target: 29, hole: 0 }).run;
     assert.equal(run.finished, true);
-    assert.equal(scoreOf(run), 1n);
+    assert.equal(scoreOf(run), 100n);
     assert.deepEqual(run.stages, []);
+  });
+  test('scoreIfCleared：今の位置で入ったときの得点（落とす前の表示用、状態は変えない）', () => {
+    const run = createRun();
+    assert.equal(scoreIfCleared(run, { n: 4, dropPos: 0, target: 0 }), 203n);
+    assert.deepEqual(run, createRun());
+    const r1 = settleStage(run, { n: 4, dropPos: 0, target: 0, hole: 0 }).run;
+    assert.equal(scoreIfCleared(r1, { n: 5, dropPos: 2, target: 2 }), 819n);
+    // 実際に入ったときの得点と一致する
+    assert.equal(scoreIfCleared(r1, { n: 5, dropPos: 2, target: 2 }), scoreOf(settleStage(r1, { n: 5, dropPos: 2, target: 2, hole: 2 }).run));
+    assert.equal(scoreIfCleared(createRun(), { n: 30, dropPos: 0, target: 29 }), 100000n); // 上限 ×1000
+    assert.throws(() => scoreIfCleared(createRun(), { n: 3, dropPos: 0, target: 0 }), RangeError);
   });
   test('確定した後は進められない・元の状態は変えない・入力が範囲外なら例外', () => {
     let run = createRun();
@@ -390,16 +402,16 @@ describe('F-03 表示（Q-05）', () => {
     let run = createRun();
     run = settleStage(run, { n: 4, dropPos: 0, target: 0, hole: 0 }).run;
     run = settleStage(run, { n: 5, dropPos: 2, target: 2, hole: 2 }).run;
-    run = settleStage(run, { n: 5, dropPos: 0, target: 4, hole: 4 }).run; // 65536/8001 × 256/3 = 698.9… → 698
+    run = settleStage(run, { n: 5, dropPos: 0, target: 4, hole: 4 }).run; // 6553600/8001 × 256/3 = 69896.3… → 69896
     const rec = toRecord('  テスト太郎 ', run);
     assert.deepEqual(Object.keys(rec).sort(), ['name', 'score', 'score_log10', 'stages']);
     assert.equal(rec.name, 'テスト太郎');
-    assert.equal(rec.score, '698');
-    assert.ok(Math.abs(rec.score_log10 - Math.log10(698)) < 1e-12);
+    assert.equal(rec.score, '69896');
+    assert.ok(Math.abs(rec.score_log10 - Math.log10(69896)) < 1e-12);
     assert.deepEqual(rec.stages, [4, 5, 5]);
     assert.notEqual(rec.stages, run.stages);
   });
-  test('toRecord：クリア数 0 なら score "1"、score_log10 0、stages []（Q-04）', () => {
-    assert.deepEqual(toRecord('テスト花子', createRun()), { name: 'テスト花子', score: '1', score_log10: 0, stages: [] });
+  test('toRecord：クリア数 0 なら score "100"、score_log10 2、stages []（Q-04 改定）', () => {
+    assert.deepEqual(toRecord('テスト花子', createRun()), { name: 'テスト花子', score: '100', score_log10: 2, stages: [] });
   });
 });

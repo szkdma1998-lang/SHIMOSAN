@@ -130,6 +130,8 @@ export function landingDistribution(n, dropPos) {
 export const MAX_MISSES = 3;
 /** 1 ステージの倍率の上限（2026-12-14 改定） */
 export const MULTIPLIER_CAP = 1000n;
+/** 初期得点（最低でも 3 桁に見えるように、2026-12-14 改定。当初は 1） */
+export const INITIAL_SCORE = 100n;
 
 const gcd = (a, b) => { while (b) [a, b] = [b, a % b]; return a; };
 const reduce = (num, den) => { const g = gcd(num, den); return { num: num / g, den: den / g }; };
@@ -180,14 +182,20 @@ export function formatChance({ count, total }) {
   return `${roundFraction(pct, total, 2)}%`;
 }
 
-/** 1 回分のプレイの状態。得点は分数 num/den で持つ。初期値は 1（Q-04） */
+/** 1 回分のプレイの状態。得点は分数 num/den で持つ。初期値は INITIAL_SCORE（Q-04 改定） */
 export function createRun() {
-  return { stage: 1, num: 1n, den: 1n, stages: [], misses: 0, finished: false };
+  return { stage: 1, num: INITIAL_SCORE, den: 1n, stages: [], misses: 0, finished: false };
 }
 
-/** 表示・送信用の得点：num/den の小数点以下を切り捨てた整数（1 以上） */
+/** 表示・送信用の得点：num/den の小数点以下を切り捨てた整数（INITIAL_SCORE 以上） */
 export function scoreOf(run) {
   return run.num / run.den;
+}
+
+/** 落とす前の表示用：今の位置で入ったときの得点。状態は変えない */
+export function scoreIfCleared(run, { n, dropPos, target }) {
+  const m = stageMultiplier(n, dropPos, target);
+  return (run.num * m.num) / (run.den * m.den);
 }
 
 /**

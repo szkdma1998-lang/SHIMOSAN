@@ -1,6 +1,6 @@
 // src/app.js — 画面の切り替え、名前の保存、各モジュールの組み立て（F-05）
 import {
-  rowsFor, drawTarget, dropBall, createRun, settleStage, scoreOf, successChance, stageMultiplier,
+  rowsFor, drawTarget, dropBall, createRun, settleStage, scoreOf, scoreIfCleared, successChance, stageMultiplier,
   formatChance, formatMultiplier, formatScore, formatScoreFull, toRecord, createCryptoRng, N_MIN, N_MAX, MAX_MISSES,
 } from './game.js';
 import {
@@ -107,9 +107,12 @@ function renderStage() {
   const chance = formatChance(successChance(n, drop, target));
   const m = stageMultiplier(n, drop, target);
   const mult = formatMultiplier(m) + (m.capped ? '（上限）' : '');
+  const ifScore = formatScore(scoreIfCleared(run, { n, dropPos: drop, target }));
   $('prob').textContent = chance;
   $('mult').textContent = mult;
-  $('board-rows').textContent = `確率 ${chance} · 成功で ${mult}`; // 盤面の真下にも出す（375×667 で操作中に見えるように）
+  $('if-score').textContent = `${ifScore} 点`;
+  // 盤面の真下にも出す（375×667 で操作中に見えるように）
+  $('board-rows').innerHTML = `<b class="if-score">入れば ${esc(ifScore)} 点</b><br>確率 ${esc(chance)} · ${esc(mult)}`;
   board.render({ n, target, drop });
   setControls(!busy);
 }

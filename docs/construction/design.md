@@ -82,7 +82,8 @@ src/app.js ─┬─ src/game.js     （純粋関数。DOM なし）
 | `stageMultiplier(n, dropPos, target)` | 同上 | `{ num, den, capped }` | 倍率 1/p ＝ total／count を既約分数で返す。total ≥ 1000 × count なら `{ 1000n, 1n, capped: true }` |
 | `formatMultiplier({ num, den })` | 分数 | 文字列 | 四捨五入した値が 10 未満なら小数 2 桁（×2.03）、100 未満なら 1 桁（×85.3）、それ以上は整数（×1000） |
 | `formatChance({ count, total })` | 分数 | 文字列 | 1% 以上は小数 1 桁（49.2%）、0.01% 以上は 2 桁（0.50%）、0.01% 未満（丸める前の値で判定）は「0.01%未満」 |
-| `createRun()` | なし | `{ stage: 1, num: 1n, den: 1n, stages: [], misses: 0, finished: false }` | 1 回分のプレイの状態。得点の初期値は 1（Q-04） |
+| `INITIAL_SCORE`、`scoreIfCleared(run, { n, dropPos, target })` | — ／ 状態と位置 | 100n ／ BigInt | 初期得点（2026-12-14 改定、最低でも 3 桁）／落とす前の表示用に、今の位置で入ったときの得点（切り捨て）。状態は変えない |
+| `createRun()` | なし | `{ stage: 1, num: 100n, den: 1n, stages: [], misses: 0, finished: false }` | 1 回分のプレイの状態。得点の初期値は 1（Q-04） |
 | `scoreOf(run)` | 状態 | BigInt | num ÷ den の切り捨て（1 以上） |
 | `settleStage(run, { n, dropPos, target, hole })` | 状態、ステージの結果 | `{ cleared, multiplier, run }` | 成功（hole ＝ target）：得点 × 1/p（約分）、stages に n を追加。失敗：得点はそのまま、misses ＋ 1。どちらも stage ＋ 1。misses が 3 になったら finished。確定後に呼ぶと例外。元の状態は変えない |
 | `scoreLog10(score)` | BigInt（1 以上） | number | 10 進の桁数 L と先頭 15 桁 m から log10(m) ＋ (L − 15) で求める（L ≤ 15 なら log10(Number(score))）。score ＝ 1n なら 0 |
@@ -90,7 +91,7 @@ src/app.js ─┬─ src/game.js     （純粋関数。DOM なし）
 | `formatScoreFull(score)` | BigInt | 文字列 | 全桁を 3 桁ごとの「,」で区切る。S-03 で折り返して表示する |
 | `toRecord(name, run)` | 名前、状態 | `{ name, score, score_log10, stages }` | 送信用の 1 件。score は `scoreOf(run).toString()`。stages は成功したステージの N（記録の形は変えない、2026-12-14 ユーザー決定） |
 
-例：N=4・当たり 0・落下 0（p ＝ 126/256）で成功すると ×2.03、得点 2。続けて N=5・当たり 2・落下 2（p ＝ 254/1024）で成功すると得点は 65536/8001 ≈ 8.19 で、表示は「8」。上限 ×1000 を 30 回成功すると得点はちょうど 10^90（91 桁）。
+例（初期得点 100）：N=4・当たり 0・落下 0（p ＝ 126/256）で成功すると ×2.03、得点 203。続けて N=5・当たり 2・落下 2（p ＝ 254/1024）で成功すると得点は 6553600/8001 ≈ 819.09 で、表示は「819」。上限 ×1000 を 30 回成功すると得点はちょうど 10^92（93 桁）。
 
 ### F-04 ランキング送受信（src/ranking.js）
 
@@ -291,7 +292,7 @@ create index scores_rank_idx on public.scores (score_log10 desc, created_at asc)
 
 - `id` は `generated always` なので、クライアントから値を指定できない。
 - `created_at` は DB が UTC で付ける（NF-13）。クライアントからは指定できない（5.2 の列単位の権限）。
-- 空の stages（`'{}'`）は、`all(...)` の条件が真になるので許可される（Q-04：得点 1、クリア数 0）。
+- 空の stages（`'{}'`）は、`all(...)` の条件が真になるので許可される（Q-04 改定：得点 100、クリア数 0）。
 - 不正対策（score と stages の積が合っているかの検証など）は行わない（ユーザー決定）。
 
 ### 5.2 権限（追加と読み取りだけ）

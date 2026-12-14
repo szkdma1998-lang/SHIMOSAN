@@ -90,6 +90,7 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; accent-color: var(--
 #board { display: block; width: 100%; touch-action: manipulation; cursor: pointer; }
 .board-caption { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; font-size: 13px; color: rgba(235,235,245,.6); padding: 8px 14px 12px; }
 .stage-msg { font-weight: 600; color: rgba(255,255,255,.92); }
+.board-caption .if-score { color: #ffd34d; font-size: 15px; font-weight: 700; }
 .stepper { display: inline-grid; grid-template-columns: 48px 1px 48px; align-items: center; border-radius: 10px; background: var(--fill); overflow: hidden; flex: none; }
 .stepper button { min-height: 44px; border: 0; background: transparent; color: var(--label); font-size: 22px; cursor: pointer; }
 .stepper button:disabled { color: var(--label-3); cursor: default; }
@@ -190,6 +191,7 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; accent-color: var(--
       </div>
       <div class="row"><div class="grow secondary">この位置から当たる確率</div><span class="num" style="font-weight:600" id="prob">-</span></div>
       <div class="row"><div class="grow secondary">成功したときの倍率</div><span class="num" style="font-weight:600;color:var(--blue)" id="mult">-</span></div>
+      <div class="row"><div class="grow secondary">入ったときの得点</div><span class="num" style="font-weight:700" id="if-score">-</span></div>
     </div>
     <div class="bottom-bar">
       <button class="btn" type="button" id="btn-drop"><svg width="20" height="20" aria-hidden="true"><use href="#i-down"/></svg>落とす</button>
