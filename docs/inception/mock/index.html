@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>N分の1 画面モック v2（S-01〜S-04）</title>
+<style>
+/* =========================================================
+   N分の1 画面モック v2（ダミーデータのみ・外部通信なし・実装ではない）
+   デザイン方針は docs/construction/design.md 6.1 を参照
+   ========================================================= */
+:root {
+  --bg: #f2f2f7;            /* systemGroupedBackground */
+  --card: #ffffff;          /* secondarySystemGroupedBackground */
+  --fill: rgba(120,120,128,.12);
+  --fill-2: rgba(120,120,128,.20);
+  --label: #000000;
+  --label-2: rgba(60,60,67,.60);
+  --label-3: rgba(60,60,67,.30);
+  --sep: rgba(60,60,67,.18);
+  --blue: #007aff; --green: #34c759; --red: #ff3b30; --orange: #ff9500; --yellow: #ffcc00;
+  --gold: #c9a227; --silver: #8e8e93; --bronze: #b07a4f;
+  --material: rgba(249,249,249,.78);
+  --shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.06);
+  --r-card: 14px; --r-btn: 14px;
+  --pin: #3a3a3c; --board-bg: #ffffff; --wall: rgba(60,60,67,.22);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000000; --card: #1c1c1e; --fill: rgba(120,120,128,.24); --fill-2: rgba(120,120,128,.36);
+    --label: #ffffff; --label-2: rgba(235,235,245,.60); --label-3: rgba(235,235,245,.30);
+    --sep: rgba(84,84,88,.65);
+    --blue: #0a84ff; --green: #30d158; --red: #ff453a; --orange: #ff9f0a; --yellow: #ffd60a;
+    --material: rgba(30,30,30,.72); --shadow: none;
+    --pin: #d1d1d6; --board-bg: #1c1c1e; --wall: rgba(235,235,245,.22);
+  }
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", system-ui, sans-serif;
+  background: var(--bg); color: var(--label);
+  font-size: 17px; line-height: 1.35; letter-spacing: -.01em;
+  -webkit-font-smoothing: antialiased; overflow-x: hidden;
+}
+.num { font-variant-numeric: tabular-nums; }
+
+/* ---- モック専用の切り替え（実装にはない） ---- */
+.mock-switch {
+  position: sticky; top: 0; z-index: 30;
+  padding: max(8px, env(safe-area-inset-top)) 16px 8px;
+  background: var(--material); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: .5px solid var(--sep);
+}
+.mock-switch .tag { display: block; font-size: 11px; font-weight: 600; color: var(--label-2); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 6px 2px; }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); padding: 2px; border-radius: 10px; background: var(--fill); }
+.seg button {
+  min-height: 44px; border: 0; border-radius: 8px; background: transparent; color: var(--label);
+  font: inherit; font-size: 14px; font-weight: 500;
+}
+.seg button[aria-pressed="true"] { background: var(--card); font-weight: 600; box-shadow: 0 3px 8px rgba(0,0,0,.12), 0 0 0 .5px rgba(0,0,0,.04); }
+
+/* ---- レイアウト ---- */
+main { max-width: 430px; margin: 0 auto; padding: 0 16px calc(40px + env(safe-area-inset-bottom)); }
+section[data-screen] { display: none; }
+section[data-screen].active { display: block; animation: enter .32s cubic-bezier(.2,.8,.2,1); }
+@keyframes enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { section[data-screen].active { animation: none; } }
+
+.large-title { font-size: 34px; font-weight: 700; letter-spacing: .01em; line-height: 1.15; margin: 20px 0 4px; }
+.subhead { font-size: 15px; color: var(--label-2); margin: 0 0 20px; }
+.section-header { font-size: 13px; color: var(--label-2); text-transform: none; margin: 24px 16px 6px; }
+.section-footer { font-size: 13px; color: var(--label-2); margin: 6px 16px 0; }
+.section-footer.err { color: var(--red); }
+
+.card { background: var(--card); border-radius: var(--r-card); overflow: hidden; }
+.card.shadow { box-shadow: var(--shadow); }
+.list > .row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 10px 16px; position: relative; }
+.list > .row + .row::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; height: .5px; background: var(--sep); }
+.row .grow { flex: 1; min-width: 0; }
+.row .secondary { color: var(--label-2); font-size: 15px; }
+
+input[type="text"] {
+  width: 100%; min-height: 44px; border: 0; background: transparent; color: var(--label);
+  font: inherit; font-size: 17px; outline: none; padding: 0;
+}
+input[type="text"]::placeholder { color: var(--label-3); }
+
+/* ボタン */
+.btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
+  min-height: 50px; border: 0; border-radius: var(--r-btn); font: inherit; font-size: 17px; font-weight: 600;
+  background: var(--blue); color: #fff; margin-top: 12px; transition: transform .12s ease, opacity .12s ease;
+}
+.btn:active { transform: scale(.98); opacity: .85; }
+.btn.tinted { background: color-mix(in srgb, var(--blue) 15%, transparent); color: var(--blue); }
+.btn.plain { background: transparent; color: var(--blue); font-weight: 400; }
+.btn:disabled { background: var(--fill); color: var(--label-3); }
+@media (prefers-reduced-motion: reduce) { .btn { transition: none; } .btn:active { transform: none; } }
+
+/* 状態ピル（色＋アイコン＋文字） */
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px 5px 8px; border-radius: 999px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.pill svg { width: 16px; height: 16px; flex: none; }
+.pill.ok   { color: var(--green);  background: color-mix(in srgb, var(--green) 14%, transparent); }
+.pill.ng   { color: var(--red);    background: color-mix(in srgb, var(--red) 14%, transparent); }
+.pill.wait { color: var(--orange); background: color-mix(in srgb, var(--orange) 16%, transparent); }
+.pill.info { color: var(--label-2); background: var(--fill); }
+
+/* S-01 */
+.hero { display: grid; place-items: center; padding: 28px 0 8px; }
+.hero-mark { width: 112px; height: 112px; border-radius: 26px; background: linear-gradient(160deg, #3b82f6, #1d4ed8 60%, #1e3a8a); box-shadow: 0 10px 30px rgba(29,78,216,.35); display: grid; place-items: center; }
+.hero-mark svg { width: 76px; height: 76px; }
+.counter { font-size: 15px; color: var(--label-2); }
+
+/* S-02 */
+.hud { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0 12px; }
+.hud .card { padding: 10px 14px; }
+.hud .k { font-size: 13px; color: var(--label-2); }
+.hud .v { font-size: 28px; font-weight: 700; letter-spacing: -.02em; overflow-wrap: anywhere; }
+/* 盤面：ライト／ダークどちらでも暗いステージ。上からの光と奥行きで立体感を出す */
+.board-card {
+  padding: 0; background: #0a0e1a; border-radius: 22px;
+  box-shadow: 0 1px 0 rgba(255,255,255,.08) inset, 0 18px 40px rgba(6,12,32,.35), 0 2px 6px rgba(6,12,32,.25);
+  position: relative;
+}
+.board-card::after { /* ガラスの縁の反射 */
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.07), inset 0 40px 60px -40px rgba(255,255,255,.10);
+}
+.board { display: block; width: 100%; height: auto; touch-action: manipulation; border-radius: 22px 22px 0 0; }
+.board-caption { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: rgba(235,235,245,.6); padding: 8px 14px 12px; }
+.demo-btn {
+  min-height: 44px; padding: 0 14px; border-radius: 999px; border: 0; font: inherit; font-size: 14px; font-weight: 600;
+  color: #fff; background: rgba(255,255,255,.12); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.demo-btn:disabled { opacity: .5; }
+.demo-result { min-height: 20px; font-weight: 600; color: rgba(255,255,255,.9); }
+@keyframes pulse { 0%,100% { opacity: .55; } 50% { opacity: .95; } }
+.hit-glow { animation: pulse 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .hit-glow { animation: none; } }
+
+.stepper { display: inline-grid; grid-template-columns: 48px 1px 48px; align-items: center; border-radius: 10px; background: var(--fill); overflow: hidden; }
+.stepper button { min-height: 44px; border: 0; background: transparent; color: var(--label); font-size: 22px; font-weight: 400; }
+.stepper i { width: 1px; height: 20px; background: var(--sep); }
+.n-value { font-size: 28px; font-weight: 700; min-width: 2.2em; }
+input[type="range"] { width: 100%; height: 44px; margin: 0; accent-color: var(--blue); }
+
+.bottom-bar {
+  position: sticky; bottom: 0; z-index: 20; margin: 16px -16px 0;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  background: var(--material); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+  border-top: .5px solid var(--sep);
+}
+.bottom-bar .btn { margin-top: 0; }
+.banner { display: flex; align-items: center; gap: 10px; }
+.banner .t { font-weight: 600; }
+.banner .d { font-size: 15px; color: var(--label-2); }
+.icon { width: 28px; height: 28px; flex: none; }
+
+/* S-03 */
+.result-hero { text-align: center; padding: 28px 16px 22px; }
+.result-hero .icon-lg { width: 56px; height: 56px; margin: 0 auto 8px; display: block; }
+.result-hero .label { font-size: 15px; color: var(--label-2); margin: 0; }
+.score-xl { font-size: 44px; font-weight: 800; letter-spacing: -.03em; margin: 2px 0 4px; overflow-wrap: anywhere; line-height: 1.1; }
+.digits { font: 13px/1.4 ui-monospace, "SF Mono", Menlo, monospace; color: var(--label-2); overflow-wrap: anywhere; margin: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 16px 14px; margin: 0; list-style: none; }
+.chips li { min-width: 40px; text-align: center; padding: 4px 10px; border-radius: 8px; background: var(--fill); font-size: 15px; font-weight: 600; }
+
+/* S-04 */
+.rank { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; font-weight: 700; flex: none; background: var(--fill); color: var(--label-2); }
+.rank.r1 { background: color-mix(in srgb, var(--gold) 22%, transparent); color: var(--gold); }
+.rank.r2 { background: color-mix(in srgb, var(--silver) 22%, transparent); color: var(--silver); }
+.rank.r3 { background: color-mix(in srgb, var(--bronze) 22%, transparent); color: var(--bronze); }
+.name { font-weight: 600; overflow-wrap: anywhere; }
+.meta { font-size: 13px; color: var(--label-2); }
+.score { text-align: right; font-weight: 600; white-space: nowrap; font-size: 16px; }
+.score small { display: block; font-size: 12px; font-weight: 400; color: var(--label-2); }
+.toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 12px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<!-- SVG アイコン（SF Symbols 風。自作の簡単な図形） -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M8.2 8.2l7.6 7.6M15.8 8.2l-7.6 7.6" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M12 6.5V12l3.5 2.2" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="currentColor"/><circle cx="12" cy="7.6" r="1.5" fill="#fff"/><path d="M12 11v6.5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v14M6 12.5l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<nav class="mock-switch" aria-label="モックの画面切り替え（モック専用）">
+  <span class="tag">モック専用：画面の切り替え</span>
+  <div class="seg">
+    <button type="button" data-go="S-01" aria-pressed="true">S-01</button>
+    <button type="button" data-go="S-02" aria-pressed="false">S-02</button>
+    <button type="button" data-go="S-03" aria-pressed="false">S-03</button>
+    <button type="button" data-go="S-04" aria-pressed="false">S-04</button>
+  </div>
+</nav>
+
+<main>
+  <!-- ================= S-01 タイトル・名前入力（US-01） ================= -->
+  <section data-screen="S-01" class="active" aria-labelledby="t-s01">
+    <div class="hero">
+      <div class="hero-mark" aria-hidden="true"><svg id="hero-board" viewBox="0 0 100 100"></svg></div>
+    </div>
+    <h1 id="t-s01" class="large-title" style="text-align:center">N分の1</h1>
+    <p class="subhead" style="text-align:center">穴は N 個、当たりは 1 つ。<br>クリアするたびに得点は ×N。</p>
+
+    <h2 class="section-header">ニックネーム</h2>
+    <div class="card list">
+      <div class="row">
+        <label for="name" class="sr-only">ニックネーム（1〜12文字）</label>
+        <input id="name" class="grow" type="text" value="テスト太郎" maxlength="12" autocomplete="off" placeholder="1〜12文字">
+        <span class="counter num">5/12</span>
+      </div>
+    </div>
+    <p class="section-footer">ランキングにこの名前で記録されます。</p>
+    <button class="btn" type="button" data-go="S-02">はじめる</button>
+    <button class="btn tinted" type="button" data-go="S-04">ランキングを見る</button>
+
+    <h2 class="section-header">表示例：名前が空のとき</h2>
+    <div class="card list"><div class="row"><input class="grow" type="text" value="" placeholder="1〜12文字" aria-label="ニックネーム（空の例）" readonly><span class="counter num">0/12</span></div></div>
+    <p class="section-footer err">名前を入力してください</p>
+    <button class="btn" type="button" disabled>はじめる</button>
+  </section>
+
+  <!-- ================= S-02 ステージ（US-02〜US-06） ================= -->
+  <section data-screen="S-02" aria-labelledby="t-s02">
+    <h1 id="t-s02" class="sr-only">ステージ</h1>
+    <div class="hud">
+      <div class="card"><div class="k">ステージ</div><div class="v num">3</div></div>
+      <div class="card"><div class="k">現在の積</div><div class="v num">40</div></div>
+    </div>
+
+    <div class="card board-card shadow">
+      <svg id="board" class="board" role="img" aria-label="盤面"></svg>
+      <div class="board-caption">
+        <div><div id="board-rows">ピン 4 段 · 盤面タップで位置を選ぶ</div><div class="demo-result" id="demo-result" aria-live="polite"></div></div>
+        <button type="button" class="demo-btn" id="demo-btn">デモ再生</button>
+      </div>
+    </div>
+
+    <div class="card list" style="margin-top:12px">
+      <div class="row">
+        <div class="grow"><div>穴の数</div><div class="secondary">2〜30</div></div>
+        <span class="n-value num" id="n-value">5</span>
+        <div class="stepper" role="group" aria-label="穴の数 N">
+          <button type="button" aria-label="N を 1 減らす">−</button><i></i><button type="button" aria-label="N を 1 増やす">＋</button>
+        </div>
+      </div>
+      <div class="row"><input type="range" min="2" max="30" value="5" aria-label="穴の数 N（スライダー）"></div>
+      <div class="row">
+        <div class="grow"><div>落とす位置</div><div class="secondary">左から 4 番目</div></div>
+        <div class="stepper" role="group" aria-label="落とす位置">
+          <button type="button" aria-label="落とす位置を左へ">‹</button><i></i><button type="button" aria-label="落とす位置を右へ">›</button>
+        </div>
+      </div>
+      <div class="row"><div class="grow secondary">この位置から当たる確率</div><span class="num" style="font-weight:600">37.5%</span></div>
+    </div>
+
+    <h2 class="section-header">表示例：落下の状態</h2>
+    <div class="card list">
+      <div class="row banner"><svg class="icon" style="color:var(--orange)"><use href="#i-clock"/></svg><div class="grow"><div class="t">落下中…</div><div class="d">操作はロックされています</div></div></div>
+      <div class="row banner"><svg class="icon" style="color:var(--green)"><use href="#i-check"/></svg><div class="grow"><div class="t">成功！ ×5</div><div class="d num">積 40 → 200</div></div></div>
+      <div class="row banner"><svg class="icon" style="color:var(--red)"><use href="#i-x"/></svg><div class="grow"><div class="t">失敗…</div><div class="d">当たりは 4 番、玉は 2 番に入りました</div></div></div>
+    </div>
+
+    <div class="bottom-bar">
+      <button class="btn" type="button" data-go="S-03"><svg class="icon" style="width:20px;height:20px"><use href="#i-down"/></svg>落とす</button>
+    </div>
+  </section>
+
+  <!-- ================= S-03 結果（US-07〜US-09、US-11） ================= -->
+  <section data-screen="S-03" aria-labelledby="t-s03">
+    <div class="card result-hero shadow" style="margin-top:16px">
+      <svg class="icon-lg" style="color:var(--red)" aria-hidden="true"><use href="#i-x"/></svg>
+      <h1 id="t-s03" style="font-size:22px;margin:0 0 14px">ゲームオーバー</h1>
+      <p class="label">最終得点</p>
+      <p class="score-xl num">5.90×10<sup style="font-size:.5em">14</sup></p>
+      <p class="label num" style="margin-bottom:10px">15 桁</p>
+      <p class="digits num">590,490,000,000,000</p>
+    </div>
+
+    <h2 class="section-header">クリアした N（10 ステージ）</h2>
+    <div class="card"><ul class="chips num" aria-label="各ステージの N">
+      <li>30</li><li>30</li><li>30</li><li>30</li><li>30</li><li>30</li><li>30</li><li>30</li><li>30</li><li>30</li>
+    </ul></div>
+
+    <h2 class="section-header">ランキングへの送信</h2>
+    <div class="card list">
+      <div class="row"><div class="grow">状態</div><span class="pill ok"><svg><use href="#i-check"/></svg>送信済み</span></div>
+    </div>
+    <p class="section-footer">表示例：<span class="pill wait"><svg><use href="#i-clock"/></svg>送信中…</span> <span class="pill ng"><svg><use href="#i-x"/></svg>送信失敗</span></p>
+    <p class="section-footer">送信失敗のときは記録を端末に保存し、下の「再送」で送り直せます。</p>
+    <button class="btn tinted" type="button">再送</button>
+
+    <button class="btn" type="button" data-go="S-02" style="margin-top:24px">もう一度</button>
+    <button class="btn plain" type="button" data-go="S-04">ランキングを見る</button>
+
+    <h2 class="section-header">表示例：1つもクリアできなかったとき</h2>
+    <div class="card list"><div class="row"><div class="grow">最終得点</div><span class="num" style="font-weight:700;font-size:22px">1</span></div><div class="row"><div class="grow">クリア数</div><span class="secondary">0（履歴なし）</span></div></div>
+  </section>
+
+  <!-- ================= S-04 ランキング（US-10） ================= -->
+  <section data-screen="S-04" aria-labelledby="t-s04">
+    <h1 id="t-s04" class="large-title">ランキング</h1>
+    <div class="toolbar">
+      <span class="pill info"><svg><use href="#i-info"/></svg>テストモード</span>
+      <span class="pill ok"><svg><use href="#i-check"/></svg>読み込み完了</span>
+    </div>
+    <div class="card list">
+      <div class="row"><span class="rank r1 num" aria-label="1位">1</span><div class="grow"><div class="name">テスト太郎</div><div class="meta num">12/14 21:50 · 10 クリア</div></div><div class="score num">5.90×10<sup>14</sup><small>15 桁</small></div></div>
+      <div class="row"><span class="rank r2 num" aria-label="2位">2</span><div class="grow"><div class="name">テスト花子あいうえおかき</div><div class="meta num">12/13 08:05 · 8 クリア</div></div><div class="score num">999,999,999,999</div></div>
+      <div class="row"><span class="rank r3 num" aria-label="3位">3</span><div class="grow"><div class="name">テスト次郎</div><div class="meta num">12/12 23:59 · 6 クリア</div></div><div class="score num">204,800</div></div>
+      <div class="row"><span class="rank num" aria-label="4位">4</span><div class="grow"><div class="name">テスト三郎</div><div class="meta num">12/10 12:00 · 3 クリア</div></div><div class="score num">280</div></div>
+      <div class="row"><span class="rank num" aria-label="5位">5</span><div class="grow"><div class="name">テスト四郎</div><div class="meta num">12/01 09:30 · 0 クリア</div></div><div class="score num">1</div></div>
+    </div>
+    <p class="section-footer">日時は日本時間。上位 50 件まで表示します。</p>
+
+    <h2 class="section-header">表示例：読み込みの状態</h2>
+    <div class="card list">
+      <div class="row"><div class="grow">読み込み中</div><span class="pill wait"><svg><use href="#i-clock"/></svg>読み込み中…</span></div>
+      <div class="row"><div class="grow">失敗したとき</div><span class="pill ng"><svg><use href="#i-x"/></svg>読み込み失敗</span></div>
+      <div class="row"><div class="grow">0 件のとき</div><span class="secondary">まだ記録がありません</span></div>
+    </div>
+    <button class="btn tinted" type="button">再読み込み</button>
+    <button class="btn" type="button" data-go="S-01">タイトルへ</button>
+  </section>
+</main>
+
+<script>
+/* ---------------------------------------------------------
+   モック用スクリプト：画面切り替えと盤面の描画だけ。ゲームロジックはない。
+   盤面のピン配置は D1 / design.md F-06 に従う：
+     段 r（1〜K）の玉の位置は落下位置 d から半穴ずつずれるので、
+     奇数段のピン ＝ 穴の中央（0, 1, …, N−1）
+     偶数段のピン ＝ 穴の境目（0.5, 1.5, …, N−1.5）。両端 −0.5 と N−0.5 は壁
+   これにより、落下位置の真下には必ず 1 段目のピンがある。
+   --------------------------------------------------------- */
+const SVGNS = 'http://www.w3.org/2000/svg';
+const el = (name, attrs, parent) => { const e = document.createElementNS(SVGNS, name); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; };
+const rowsFor = (n) => 2 * Math.floor(n / 2);
+/** 段 r のピンの位置（穴番号の単位）。r は 1 始まり */
+const pinPositions = (n, r) => {
+  const out = [];
+  if (r % 2 === 1) for (let i = 0; i < n; i++) out.push(i);          // 奇数段：穴の中央
+  else for (let i = 0; i < n - 1; i++) out.push(i + 0.5);            // 偶数段：穴の境目（壁は除く）
+  return out;
+};
+
+function renderBoard(svg, { n, target, drop, width = 340, labels = true, mini = false }) {
+  const K = rowsFor(n), w = width / n;
+  const gap = mini ? Math.min(14, 64 / K) : Math.max(9, Math.min(34, 260 / K)); // N=30 でも盤面が画面に収まるよう段の間隔を詰める
+  const top = mini ? 18 : gap * 0.5 + 2 * Math.max(4, Math.min(10, (width / n) * 0.3)) + 30; // 玉と ▼ が上端で切れない高さ
+  const pinsBottom = top + gap * K, binTop = pinsBottom + gap * 0.6, binH = mini ? 16 : 52;
+  const height = binTop + binH + (mini ? 6 : 8);
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  svg.replaceChildren();
+  const css = getComputedStyle(document.documentElement);
+  const c = (v) => css.getPropertyValue(v).trim();
+  const X = (pos) => (pos + 0.5) * w;
+  const pinR = mini ? 2.6 : Math.max(2, Math.min(4, w * 0.12));
+  const ballR = mini ? 5 : Math.max(4, Math.min(10, w * 0.3));
+  const pinColor = mini ? 'rgba(255,255,255,.85)' : c('--pin');
+
+  // 壁
+  el('line', { x1: 0.75, y1: top - gap * 0.5, x2: 0.75, y2: binTop + binH, stroke: mini ? 'rgba(255,255,255,.5)' : c('--wall'), 'stroke-width': 1.5 }, svg);
+  el('line', { x1: width - 0.75, y1: top - gap * 0.5, x2: width - 0.75, y2: binTop + binH, stroke: mini ? 'rgba(255,255,255,.5)' : c('--wall'), 'stroke-width': 1.5 }, svg);
+
+  // 当たり穴
+  const hitX = target * w;
+  el('rect', { x: hitX + 1.5, y: binTop, width: w - 3, height: binH, rx: mini ? 3 : 8, fill: mini ? '#ffd60a' : c('--yellow'), opacity: mini ? 0.95 : 0.9 }, svg);
+
+  // 穴の仕切り
+  for (let i = 1; i < n; i++) el('line', { x1: i * w, y1: binTop, x2: i * w, y2: binTop + binH, stroke: mini ? 'rgba(255,255,255,.45)' : c('--wall'), 'stroke-width': 1.2 }, svg);
+
+  // ピン
+  for (let r = 1; r <= K; r++) {
+    const y = top + gap * (r - 0.5);
+    for (const p of pinPositions(n, r)) el('circle', { cx: X(p), cy: y, r: pinR, fill: pinColor, 'data-row': r, 'data-pos': p }, svg);
+  }
+
+  // 玉（落下位置の真上。真下に 1 段目のピンがある）
+  const ballY = top - gap * 0.5 - ballR - 2;
+  if (!mini) {
+    const ax = X(drop);
+    el('path', { d: `M${ax - 7} ${ballY - ballR - 16} L${ax + 7} ${ballY - ballR - 16} L${ax} ${ballY - ballR - 7} Z`, fill: c('--blue') }, svg);
+  }
+  el('circle', { cx: X(drop), cy: ballY, r: ballR, fill: mini ? '#fff' : c('--blue'), 'data-ball': 1 }, svg);
+
+  // 穴のラベル（当たりは文字でも示す）
+  if (labels && !mini) {
+    const fs = Math.max(9, Math.min(13, w * 0.32));
+    for (let i = 0; i < n; i++) {
+      const isHit = i === target;
+      const t = el('text', { x: X(i), y: binTop + binH / 2 + fs * 0.36, 'text-anchor': 'middle', 'font-size': isHit ? Math.max(fs, 11) : fs, 'font-weight': isHit ? 700 : 500, fill: isHit ? '#000' : c('--label-2') }, svg);
+      t.textContent = isHit ? (w >= 44 ? '当たり' : '★') : String(i + 1);
+    }
+  }
+  svg.setAttribute('aria-label', `盤面。穴は ${n} 個、ピンは ${K} 段。当たりは左から ${target + 1} 番目、落とす位置は左から ${drop + 1} 番目`);
+  return { K, height };
+}
+
+/* ---------------------------------------------------------
+   立体的なステージ（S-02 の盤面）。ピン配置は pinPositions と同じ規則。
+   光源は左上。ピン＝金属の鋲、玉＝光沢のある球、穴＝へこんだ受け口。
+   --------------------------------------------------------- */
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+let stage = null; // デモ再生で使う幾何情報
+
+function renderStage(svg, { n, target, drop, width = 340 }) {
+  const K = rowsFor(n), w = width / n;
+  const gap = clamp(260 / K, 9, 34);
+  const ballR = clamp(w * 0.3, 4.5, 11), pinR = clamp(w * 0.12, 2.2, 4.6);
+  const top = ballR * 2 + 40;
+  const yPin = (r) => top + gap * (r - 0.5);
+  const pinsBottom = top + gap * K, binTop = pinsBottom + gap * 0.6, binH = 60;
+  const H = binTop + binH + 12;
+  const X = (pos) => (pos + 0.5) * w;
+  svg.setAttribute('viewBox', `0 0 ${width} ${H}`);
+  svg.replaceChildren();
+
+  const defs = el('defs', {}, svg);
+  const grad = (tag, id, attrs, stops) => { const g = el(tag, { id, ...attrs }, defs); for (const [o, c, a = 1] of stops) el('stop', { offset: o, 'stop-color': c, 'stop-opacity': a }, g); return g; };
+  grad('linearGradient', 'g-stage', { x1: 0, y1: 0, x2: 0, y2: 1 }, [[0, '#1d2742'], [0.55, '#111830'], [1, '#080b16']]);
+  grad('radialGradient', 'g-light', { cx: 0.5, cy: 0, r: 0.75 }, [[0, '#8fb4ff', 0.22], [0.6, '#8fb4ff', 0.04], [1, '#8fb4ff', 0]]);
+  grad('radialGradient', 'g-pin', { cx: 0.35, cy: 0.3, r: 0.75 }, [[0, '#ffffff'], [0.3, '#e3e7ef'], [0.7, '#8b94a8'], [1, '#3e4555']]);
+  grad('radialGradient', 'g-ball', { cx: 0.36, cy: 0.3, r: 0.78 }, [[0, '#ffffff'], [0.16, '#bcd8ff'], [0.5, '#2f7bff'], [0.85, '#0a3aa6'], [1, '#051f5c']]);
+  grad('linearGradient', 'g-bin', { x1: 0, y1: 0, x2: 0, y2: 1 }, [[0, '#03050b'], [0.35, '#0b1020'], [1, '#171f36']]);
+  grad('linearGradient', 'g-bin-shade', { x1: 0, y1: 0, x2: 0, y2: 1 }, [[0, '#000', 0.75], [1, '#000', 0]]);
+  grad('linearGradient', 'g-gold', { x1: 0, y1: 0, x2: 0, y2: 1 }, [[0, '#fff2b0'], [0.35, '#ffd34d'], [1, '#e39a00']]);
+  grad('linearGradient', 'g-rail', { x1: 0, y1: 0, x2: 1, y2: 0 }, [[0, '#2a3144'], [0.5, '#b9c1d1'], [1, '#2a3144']]);
+  grad('radialGradient', 'g-beam', { cx: 0.5, cy: 0.5, r: 0.5 }, [[0, '#7fb0ff', 0.28], [1, '#7fb0ff', 0]]);
+  const blur = (id, sd) => { const f = el('filter', { id, x: '-50%', y: '-50%', width: '200%', height: '200%' }, defs); el('feGaussianBlur', { stdDeviation: sd }, f); };
+  blur('f-shadow', Math.max(0.8, pinR * 0.35)); blur('f-glow', 7); blur('f-ballshadow', 2.2);
+
+  // ステージの背景と上からの光
+  el('rect', { x: 0, y: 0, width, height: H, fill: 'url(#g-stage)' }, svg);
+  el('rect', { x: 0, y: 0, width, height: H * 0.7, fill: 'url(#g-light)' }, svg);
+
+  // 落下位置の光の筋（ねらいの目安）
+  const ax = X(drop);
+  el('ellipse', { cx: ax, cy: yPin(1), rx: Math.max(w * 0.7, 10), ry: Math.max(gap * 0.9, 10), fill: 'url(#g-beam)' }, svg);
+
+  // ピンの影（まとめて 1 つのぼかしをかける）→ ピン本体
+  const shadows = el('g', { filter: 'url(#f-shadow)', fill: '#000', opacity: 0.6 }, svg);
+  const pins = el('g', {}, svg);
+  for (let r = 1; r <= K; r++) {
+    for (const p of pinPositions(n, r)) {
+      el('ellipse', { cx: X(p) + pinR * 0.45, cy: yPin(r) + pinR * 0.9, rx: pinR * 1.05, ry: pinR * 0.75 }, shadows);
+      el('circle', { cx: X(p), cy: yPin(r), r: pinR, fill: 'url(#g-pin)', 'data-row': r, 'data-pos': p }, pins);
+    }
+  }
+
+  // 受け口（へこみ）
+  for (let i = 0; i < n; i++) {
+    const x = i * w + 1.5, bw = w - 3, rx = Math.min(7, w * 0.22);
+    if (i === target) {
+      el('rect', { x: x - 2, y: binTop - 2, width: bw + 4, height: binH + 4, rx, fill: '#ffc21a', filter: 'url(#f-glow)', class: 'hit-glow' }, svg);
+      el('rect', { x, y: binTop, width: bw, height: binH, rx, fill: 'url(#g-gold)' }, svg);
+      el('rect', { x, y: binTop, width: bw, height: 12, rx, fill: 'url(#g-bin-shade)', opacity: 0.35 }, svg);
+    } else {
+      el('rect', { x, y: binTop, width: bw, height: binH, rx, fill: 'url(#g-bin)' }, svg);
+      el('rect', { x, y: binTop, width: bw, height: 14, rx, fill: 'url(#g-bin-shade)' }, svg);
+    }
+  }
+  // 仕切りと左右の壁（金属のレール）
+  const railW = clamp(w * 0.08, 1.6, 3);
+  for (let i = 0; i <= n; i++) {
+    const x = clamp(i * w, railW / 2, width - railW / 2);
+    const y0 = (i === 0 || i === n) ? top - gap * 0.5 - 6 : binTop - 6;
+    el('rect', { x: x - railW / 2, y: y0, width: railW, height: binTop + binH - y0, rx: railW / 2, fill: 'url(#g-rail)', opacity: (i === 0 || i === n) ? 0.55 : 0.9 }, svg);
+  }
+
+  // 穴のラベル（当たりは文字でも示す）
+  const fs = clamp(w * 0.32, 8.5, 13);
+  for (let i = 0; i < n; i++) {
+    const hit = i === target;
+    const t = el('text', { x: X(i), y: binTop + binH - 12, 'text-anchor': 'middle', 'font-size': hit ? Math.max(fs, 10) : fs, 'font-weight': hit ? 800 : 600, fill: hit ? '#4a3000' : 'rgba(235,235,245,.45)' }, svg);
+    t.textContent = hit ? (w >= 44 ? '当たり' : '★') : String(i + 1);
+  }
+
+  // 玉（影・本体・映り込み）。g ごと動かす
+  const ball = el('g', { id: 'ball' }, svg);
+  el('ellipse', { cx: ballR * 0.35, cy: ballR * 1.15, rx: ballR * 0.95, ry: ballR * 0.45, fill: '#000', opacity: 0.55, filter: 'url(#f-ballshadow)' }, ball);
+  el('circle', { cx: 0, cy: 0, r: ballR, fill: 'url(#g-ball)' }, ball);
+  el('ellipse', { cx: -ballR * 0.32, cy: -ballR * 0.4, rx: ballR * 0.36, ry: ballR * 0.22, fill: '#fff', opacity: 0.85, transform: `rotate(-30 ${-ballR * 0.32} ${-ballR * 0.4})` }, ball);
+  el('path', { d: `M${-ballR * 0.75} ${ballR * 0.35} A ${ballR * 0.85} ${ballR * 0.85} 0 0 0 ${ballR * 0.55} ${ballR * 0.7}`, stroke: '#9cc4ff', 'stroke-width': Math.max(0.8, ballR * 0.12), fill: 'none', opacity: 0.6 }, ball);
+  const startY = top - gap * 0.5 - ballR - 6;
+  ball.setAttribute('transform', `translate(${ax} ${startY})`);
+
+  // ▼（落とす位置）
+  el('path', { d: `M${ax - 6} ${startY - ballR - 15} L${ax + 6} ${startY - ballR - 15} L${ax} ${startY - ballR - 7} Z`, fill: '#7fb0ff' }, svg);
+
+  svg.setAttribute('aria-label', `盤面。穴は ${n} 個、ピンは ${K} 段。当たりは左から ${target + 1} 番目、落とす位置は左から ${drop + 1} 番目`);
+  stage = { n, K, w, gap, ballR, pinR, top, yPin, binTop, binH, X, width, startY, drop, target };
+}
+
+/* デモ再生（モック専用）：D1 の 1 段ずつの反射モデルで経路を作り、ピンで弾かれる動きを再生する。
+   本番では乱数は注入された rng を使う（ここでは見た目の確認だけなので Math.random） */
+function playDemo() {
+  const s = stage; if (!s) return;
+  const btn = document.getElementById('demo-btn'), out = document.getElementById('demo-result');
+  btn.disabled = true; btn.textContent = '再生中…'; out.textContent = '落下中…';
+  const pos = [s.drop];
+  for (let r = 0; r < s.K; r++) { let p = pos[r] + (Math.random() < 0.5 ? -0.5 : 0.5); if (p < -0.5) p = -1 - p; if (p > s.n - 0.5) p = 2 * s.n - 1 - p; pos.push(p); }
+  const hole = pos[s.K];
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const per = reduce ? 20 : clamp(2000 / s.K, 40, 400);
+  const lo = s.ballR + 2, hi = s.width - s.ballR - 2;
+  const restY = (r) => s.yPin(r + 1) - s.pinR - s.ballR * 0.95; // r 段目を越えた後、次のピンの上
+  const pts = [{ x: s.X(s.drop), y: s.startY }];
+  for (let r = 1; r <= s.K; r++) pts.push({ x: clamp(s.X(pos[r]), lo, hi), y: r < s.K ? restY(r) : s.binTop + s.binH - s.ballR - 18 });
+  const ball = document.getElementById('ball');
+  const pinsByKey = new Map([...document.querySelectorAll('#board circle[data-row]')].map(c => [c.dataset.row + ':' + c.dataset.pos, c]));
+  // 区間 seg の始まりで、玉が乗っているピン（段 seg+1、位置 pos[seg]）を一瞬光らせる
+  const flash = (sg) => {
+    const pin = pinsByKey.get((sg + 1) + ':' + pos[sg]);
+    if (pin) { pin.setAttribute('r', s.pinR * 1.5); setTimeout(() => pin.setAttribute('r', s.pinR), Math.max(60, per * 0.6)); }
+  };
+  let seg = 0, t0 = performance.now();
+  flash(0);
+  const step = (now) => {
+    const t = Math.min(1, (now - t0) / (seg === s.K - 1 ? per * 1.6 : per));
+    const a = pts[seg], b = pts[seg + 1];
+    const hop = seg === 0 ? 0 : s.gap * 0.32;
+    const x = a.x + (b.x - a.x) * t;
+    const y = a.y + (b.y - a.y) * t * t - hop * 4 * t * (1 - t); // 重力っぽい加速＋ピンでの小さな跳ね
+    ball.setAttribute('transform', `translate(${x} ${y})`);
+    if (t >= 1) {
+      seg++; t0 = now;
+      if (seg < s.K) flash(seg);
+      if (seg >= s.K) {
+        const ok = hole === s.target;
+        out.innerHTML = ok ? '<span class="pill ok"><svg><use href="#i-check"/></svg>成功！ 当たりに入りました</span>'
+                           : `<span class="pill ng"><svg><use href="#i-x"/></svg>失敗… ${hole + 1} 番に入りました</span>`;
+        btn.disabled = false; btn.textContent = 'もう一度';
+        return;
+      }
+    }
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+const board = document.getElementById('board');
+let current = { n: 5, target: 3, drop: 3 };
+const draw = () => {
+  renderStage(board, current);
+  renderBoard(document.getElementById('hero-board'), { n: 7, target: 4, drop: 3, width: 100, mini: true });
+};
+draw();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+document.getElementById('demo-btn').addEventListener('click', () => { renderStage(board, current); playDemo(); });
+
+// 画面切り替え（モック専用）
+const show = (id) => {
+  document.querySelectorAll('section[data-screen]').forEach(s => s.classList.toggle('active', s.dataset.screen === id));
+  document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.go === id)));
+  window.scrollTo(0, 0);
+};
+document.addEventListener('click', (e) => { const t = e.target.closest('[data-go]'); if (t) show(t.dataset.go); });
+const hash = location.hash.replace('#', '');
+if (/^S-0[1-4]$/.test(hash)) show(hash);
+
+// 検証用：任意の N で盤面を描けるようにしておく（例：mockRender(30, 12, 12)）
+window.mockRender = (n, target, drop) => { current = { n, target, drop }; renderStage(board, current); document.getElementById('board-rows').textContent = `ピン ${rowsFor(n)} 段 · 盤面タップで位置を選ぶ`; };
+</script>
+</body>
+</html>

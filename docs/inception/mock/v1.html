@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>N分の1 画面モック（S-01〜S-04）</title>
+<style>
+  /* モック：ダミーデータのみ。外部への通信なし。実装ではない */
+  :root {
+    --bg: #f6f4ef; --fg: #1f2328; --muted: #5b636e; --line: #d5d0c4;
+    --accent: #2f5bd3; --ok: #1d7a3a; --ng: #b3261e; --warn: #8a5a00; --hit: #f2c230;
+    --card: #ffffff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.5;
+    overflow-x: hidden;
+  }
+  .mock-nav {
+    position: sticky; top: 0; z-index: 10; display: grid; grid-template-columns: repeat(4, 1fr);
+    gap: 4px; padding: 6px; background: #2b2f36;
+  }
+  .mock-nav button { min-height: 44px; border: 0; border-radius: 8px; background: #444b55; color: #fff; font-size: 14px; }
+  .mock-nav button[aria-pressed="true"] { background: var(--accent); }
+  .mock-note { margin: 0; padding: 6px 12px; font-size: 12px; color: var(--muted); background: #ebe7dd; }
+
+  main { width: 100%; max-width: 430px; margin: 0 auto; padding: 12px 12px 32px; }
+  section[data-screen] { display: none; }
+  section[data-screen].active { display: block; }
+  h1 { font-size: 32px; margin: 16px 0 4px; letter-spacing: .02em; }
+  h2 { font-size: 20px; margin: 8px 0; }
+  .sub { color: var(--muted); margin: 0 0 16px; font-size: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+
+  label { display: block; font-weight: 600; margin-bottom: 4px; }
+  input[type="text"] { width: 100%; min-height: 44px; font-size: 18px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+  .hint { font-size: 13px; color: var(--muted); margin: 4px 0 0; }
+  .hint.err { color: var(--ng); }
+
+  .btn { display: block; width: 100%; min-height: 48px; font-size: 18px; font-weight: 700; border-radius: 10px; border: 0; background: var(--accent); color: #fff; margin-top: 10px; }
+  .btn.secondary { background: #fff; color: var(--accent); border: 2px solid var(--accent); }
+  .btn:disabled { background: #a9b3c6; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > * { flex: 1; }
+
+  .status { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .status div { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; }
+  .status b { display: block; font-size: 20px; overflow-wrap: anywhere; }
+  .status span { font-size: 12px; color: var(--muted); }
+
+  .stepper { display: grid; grid-template-columns: 48px 1fr 48px; gap: 8px; align-items: center; }
+  .stepper button { min-width: 48px; min-height: 48px; font-size: 22px; border-radius: 10px; border: 1px solid var(--line); background: #fff; }
+  .stepper output { text-align: center; font-size: 22px; font-weight: 700; }
+  input[type="range"] { width: 100%; min-height: 44px; }
+
+  .board { width: 100%; height: auto; display: block; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+  .badge.ok { background: #d9f0df; color: var(--ok); }
+  .badge.ng { background: #f8dcda; color: var(--ng); }
+  .badge.wait { background: #fbefd0; color: var(--warn); }
+  .msg { font-size: 18px; font-weight: 700; text-align: center; margin: 8px 0 0; }
+
+  .score-big { font-size: 34px; font-weight: 800; margin: 4px 0; overflow-wrap: anywhere; }
+  .full { font-family: ui-monospace, Menlo, monospace; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 6px 0 0; list-style: none; }
+  .chips li { background: #eef1f8; border-radius: 8px; padding: 2px 8px; font-size: 14px; }
+
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14px; }
+  th, td { padding: 8px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  td { overflow-wrap: anywhere; }
+  col.c-rank { width: 2.4em; } col.c-clear { width: 3.2em; } col.c-date { width: 5.6em; }
+  .num { text-align: right; }
+  .date { font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<nav class="mock-nav" aria-label="モックの画面切り替え">
+  <button type="button" data-go="S-01" aria-pressed="true">S-01</button>
+  <button type="button" data-go="S-02" aria-pressed="false">S-02</button>
+  <button type="button" data-go="S-03" aria-pressed="false">S-03</button>
+  <button type="button" data-go="S-04" aria-pressed="false">S-04</button>
+</nav>
+<p class="mock-note">画面モック（ダミーデータ）。上のボタンはモック確認用で、実装にはありません。</p>
+
+<main>
+  <!-- S-01 タイトル・名前入力（US-01） -->
+  <section data-screen="S-01" class="active" aria-labelledby="t-s01">
+    <h1 id="t-s01">N分の1</h1>
+    <p class="sub">N 個の穴から当たりを狙え。クリアするたびに得点 × N。</p>
+    <div class="card">
+      <label for="name">ニックネーム（1〜12文字）</label>
+      <input id="name" type="text" value="テスト太郎" maxlength="12" autocomplete="off">
+      <p class="hint">あと 7 文字入力できます</p>
+      <button class="btn" type="button" data-go="S-02">はじめる</button>
+      <button class="btn secondary" type="button" data-go="S-04">ランキング</button>
+    </div>
+    <div class="card">
+      <h2>名前が空のとき（エラー表示の例）</h2>
+      <input type="text" value="" aria-label="ニックネーム（空の例）" readonly>
+      <p class="hint err">名前を入力してください</p>
+      <button class="btn" type="button" disabled>はじめる</button>
+    </div>
+  </section>
+
+  <!-- S-02 ステージ（US-02〜US-06） -->
+  <section data-screen="S-02" aria-labelledby="t-s02">
+    <h2 id="t-s02" class="sr-only">ステージ</h2>
+    <div class="status">
+      <div><span>ステージ</span><b>3</b></div>
+      <div><span>現在の積</span><b>40</b></div>
+    </div>
+    <div class="card">
+      <label for="n-range">穴の数 N（2〜30）</label>
+      <div class="stepper">
+        <button type="button" aria-label="N を 1 減らす">−</button>
+        <output id="n-out">N = 5</output>
+        <button type="button" aria-label="N を 1 増やす">＋</button>
+      </div>
+      <input id="n-range" type="range" min="2" max="30" value="5" aria-label="穴の数 N">
+      <p class="hint">ピン 4 段・この位置からの成功確率 37.5%</p>
+    </div>
+
+    <!-- 盤面（N=5、K=4、当たり穴=3、落下位置=3）。実装では Canvas で描く -->
+    <svg class="board" viewBox="0 0 350 330" role="img" aria-label="盤面。穴は5個、当たりは左から4番目、落下位置は左から4番目">
+      <rect x="0" y="0" width="350" height="330" fill="#fff"/>
+      <!-- 落下位置の印 -->
+      <text x="245" y="26" font-size="22" text-anchor="middle" fill="#2f5bd3">▼</text>
+      <circle cx="245" cy="46" r="9" fill="#2f5bd3"/>
+      <!-- ピン：段1〜4（穴幅70、半穴ずつずれる） -->
+      <g fill="#5b636e">
+        <circle cx="70" cy="90" r="4"/><circle cx="140" cy="90" r="4"/><circle cx="210" cy="90" r="4"/><circle cx="280" cy="90" r="4"/>
+        <circle cx="35" cy="135" r="4"/><circle cx="105" cy="135" r="4"/><circle cx="175" cy="135" r="4"/><circle cx="245" cy="135" r="4"/><circle cx="315" cy="135" r="4"/>
+        <circle cx="70" cy="180" r="4"/><circle cx="140" cy="180" r="4"/><circle cx="210" cy="180" r="4"/><circle cx="280" cy="180" r="4"/>
+        <circle cx="35" cy="225" r="4"/><circle cx="105" cy="225" r="4"/><circle cx="175" cy="225" r="4"/><circle cx="245" cy="225" r="4"/><circle cx="315" cy="225" r="4"/>
+      </g>
+      <!-- 穴 -->
+      <g stroke="#d5d0c4" stroke-width="2">
+        <line x1="0" y1="260" x2="0" y2="310"/><line x1="70" y1="260" x2="70" y2="310"/><line x1="140" y1="260" x2="140" y2="310"/>
+        <line x1="210" y1="260" x2="210" y2="310"/><line x1="280" y1="260" x2="280" y2="310"/><line x1="350" y1="260" x2="350" y2="310"/>
+      </g>
+      <rect x="212" y="262" width="66" height="46" fill="#f2c230" opacity=".55"/>
+      <g font-size="14" text-anchor="middle" fill="#5b636e">
+        <text x="35" y="290">1</text><text x="105" y="290">2</text><text x="175" y="290">3</text>
+        <text x="245" y="290" fill="#1f2328" font-weight="700">当たり</text><text x="315" y="290">5</text>
+      </g>
+      <text x="175" y="326" font-size="12" text-anchor="middle" fill="#5b636e">黄色の穴が当たり（文字でも表示）</text>
+    </svg>
+
+    <div class="card">
+      <label>落とす位置</label>
+      <div class="row">
+        <button class="btn secondary" type="button" aria-label="落とす位置を左へ">◀ 左へ</button>
+        <button class="btn secondary" type="button" aria-label="落とす位置を右へ">右へ ▶</button>
+      </div>
+      <p class="hint">盤面をタップしても選べます（いま：左から 4 番目）</p>
+      <button class="btn" type="button" data-go="S-03">落とす</button>
+    </div>
+    <div class="card">
+      <h2>状態の表示例</h2>
+      <p class="msg"><span class="badge wait">落下中…</span></p>
+      <p class="msg"><span class="badge ok">成功！ ×5</span> 積 40 → 200</p>
+      <p class="msg"><span class="badge ng">失敗…</span> 当たりは 4 番、玉は 2 番</p>
+    </div>
+  </section>
+
+  <!-- S-03 結果（US-07〜US-09、US-11） -->
+  <section data-screen="S-03" aria-labelledby="t-s03">
+    <h2 id="t-s03">結果</h2>
+    <div class="card">
+      <span class="sub">最終得点</span>
+      <p class="score-big">5.90×10^14（15桁）</p>
+      <p class="full">590,490,000,000,000</p>
+      <p>クリア数：10</p>
+      <ul class="chips" aria-label="各ステージの N">
+        <li>30</li><li>30</li><li>30</li><li>30</li><li>30</li><li>30</li><li>30</li><li>30</li><li>30</li><li>30</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>送信状態</h2>
+      <p><span class="badge wait">送信中…</span></p>
+      <p><span class="badge ok">送信済み</span></p>
+      <p><span class="badge ng">送信失敗（端末に保存しました）</span></p>
+      <button class="btn secondary" type="button">再送</button>
+    </div>
+    <button class="btn" type="button" data-go="S-02">もう一度</button>
+    <button class="btn secondary" type="button" data-go="S-04">ランキング</button>
+    <div class="card" style="margin-top:12px">
+      <h2>1つもクリアできなかった場合の例</h2>
+      <p class="score-big">1</p>
+      <p>クリア数：0（履歴なし）</p>
+    </div>
+  </section>
+
+  <!-- S-04 ランキング（US-10） -->
+  <section data-screen="S-04" aria-labelledby="t-s04">
+    <h2 id="t-s04">ランキング</h2>
+    <p><span class="badge ok">読み込み完了</span> <span class="badge wait">ランキングはテストモードです</span></p>
+    <table>
+      <colgroup><col class="c-rank"><col><col><col class="c-clear"><col class="c-date"></colgroup>
+      <thead><tr><th>順位</th><th>名前</th><th class="num">得点</th><th class="num">クリア</th><th>日時</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>テスト太郎</td><td class="num">5.90×10^14（15桁）</td><td class="num">10</td><td class="date">12/14 21:50</td></tr>
+        <tr><td>2</td><td>テスト花子あいうえおかき</td><td class="num">999,999,999,999</td><td class="num">8</td><td class="date">12/13 08:05</td></tr>
+        <tr><td>3</td><td>テスト次郎</td><td class="num">204,800</td><td class="num">6</td><td class="date">12/12 23:59</td></tr>
+        <tr><td>4</td><td>テスト三郎</td><td class="num">280</td><td class="num">3</td><td class="date">12/10 12:00</td></tr>
+        <tr><td>5</td><td>テスト四郎</td><td class="num">1</td><td class="num">0</td><td class="date">12/01 09:30</td></tr>
+      </tbody>
+    </table>
+    <div class="card" style="margin-top:12px">
+      <h2>状態の表示例</h2>
+      <p><span class="badge wait">読み込み中…</span></p>
+      <p><span class="badge ng">読み込み失敗</span></p>
+      <p>まだ記録がありません</p>
+      <button class="btn secondary" type="button">再読み込み</button>
+    </div>
+    <button class="btn" type="button" data-go="S-01">タイトルへ</button>
+  </section>
+</main>
+
+<style>.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}</style>
+<script>
+  // モック用の画面切り替えだけ。ゲームロジックはない
+  const show = (id) => {
+    document.querySelectorAll('section[data-screen]').forEach(s => s.classList.toggle('active', s.dataset.screen === id));
+    document.querySelectorAll('.mock-nav button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.go === id)));
+    window.scrollTo(0, 0);
+  };
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-go]');
+    if (t) show(t.dataset.go);
+  });
+  const hash = location.hash.replace('#', '');
+  if (/^S-0[1-4]$/.test(hash)) show(hash);
+</script>
+</body>
+</html>

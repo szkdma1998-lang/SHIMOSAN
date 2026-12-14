@@ -1,0 +1,18 @@
+# macOS
+.DS_Store
+
+# Node（依存ライブラリは使わない方針だが念のため）
+node_modules/
+
+# 秘密情報を置きうるファイル（管理用キーはリポジトリに置かない）
+.env
+.env.*
+*.local.*
+*.secret.*
+secrets/
+
+# エディタ・一時ファイル
+.vscode/
+.idea/
+*.swp
+*~
